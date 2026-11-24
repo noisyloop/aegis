@@ -1,0 +1,8 @@
+Aegis (MIT) interoperates with Shirudo <https://github.com/shirudo-dev/shirudo>,
+Copyright (c) 2026 Authors of shirudo, licensed under the BSD-2-Clause License
+(BPF programs dual BSD/GPL; vendored third-party files keep their own licences).
+
+Aegis does not copy, vendor, link against or modify Shirudo source. It invokes the `shirudo`
+executable as a separate process. If you redistribute Shirudo binaries, shield sources or `.bee`
+catalog files alongside Aegis, you must retain their SPDX identifiers and the BSD-2-Clause
+notice and disclaimer, and add them here.

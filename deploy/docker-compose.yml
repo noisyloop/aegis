@@ -1,0 +1,7 @@
+services:
+  aegis:
+    build: {context: .., dockerfile: deploy/Dockerfile}
+    ports: ["127.0.0.1:8443:8443"]
+    volumes: ["aegis-data:/data"]
+    # Put aegis.toml in the volume with [server] bind = "0.0.0.0" and terminate TLS in front.
+volumes: {aegis-data: {}}
