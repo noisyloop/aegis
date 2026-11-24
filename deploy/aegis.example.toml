@@ -1,0 +1,40 @@
+db = "/var/lib/aegis/aegis.db"
+# catalog_dir = "/opt/shirudo/upatches/kernel-cve"     # a Shirudo checkout; enables CVE -> Beefile matching
+
+[server]
+bind = "127.0.0.1"
+port = 8443
+# tls_cert = "/etc/aegis/tls.crt"
+# tls_key  = "/etc/aegis/tls.key"
+
+[engine]
+validation_ttl_s = 86400     # sandbox/static results older than this block approval and deploy
+approval_ttl_s   = 86400     # an approval older than this must be renewed
+stale_after_s    = 180       # host considered offline (deploys refused, finding raised)
+# clang = "clang"
+# clang_flags = ["-I/path/to/vmlinux.h/dir"]
+[engine.policy]
+monitor_seconds = 300        # post-load watch window (server and on-host)
+cpu_abs_pct = 90
+cpu_delta_pct = 30
+mem_abs_pct = 95
+mem_delta_pct = 15
+heartbeat_grace_s = 90
+
+[shirudo]                     # operator host only; enables "Build" from source
+# binary = "/usr/bin/shirudo"
+# keys_dir = "/var/lib/shirudo/keys"
+# vmlinux_h = "/usr/share/shirudo/vmlinux.h"
+
+[sandbox]                     # REQUIRED for any shield to reach approval; see docs/SANDBOX.md
+# command = ["/opt/aegis/sandbox.sh"]
+# timeout = 900
+
+[llm]                         # optional; key via AEGIS_LLM_API_KEY
+# provider = "openai_compat"  # Ollama / vLLM / llama.cpp / OpenAI
+# base_url = "http://localhost:11434/v1"
+# model = "llama3.1"
+
+[notify]
+# webhooks = ["https://hooks.example/aegis"]
+# webhook_secret = "…"        # HMAC-SHA256 in X-Aegis-Signature

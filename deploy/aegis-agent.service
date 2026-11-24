@@ -1,0 +1,16 @@
+[Unit]
+Description=Aegis host agent
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -m aegis.agent --server https://aegis.example:8443 --token-file /etc/aegis/token
+WorkingDirectory=/opt/aegis
+Restart=always
+RestartSec=5
+# Shirudo requires unlimited locked memory for its binaries
+LimitMEMLOCK=infinity
+NoNewPrivileges=yes
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
