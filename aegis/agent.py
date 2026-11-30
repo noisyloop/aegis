@@ -56,8 +56,25 @@ class Metrics:
         return {"cpu": cpu, "mem": mem, "net_rx": net_rx, "net_tx": net_tx, "load1": float(self._read("loadavg").split()[0])}
 
 
+def _is_loopback(host):
+    import ipaddress
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 class Client:
-    def __init__(self, url, token, ca=None, timeout=15):
+    def __init__(self, url, token, ca=None, timeout=15, allow_insecure=False):
+        from urllib.parse import urlparse
+        u = urlparse(url)
+        if u.scheme not in ("http", "https") or not u.hostname:
+            raise ValueError("server url must be http(s)://host[:port]")
+        if u.scheme == "http" and not allow_insecure and not _is_loopback(u.hostname):
+            raise ValueError("refusing cleartext http to %s: the host token would cross the network unprotected. "
+                             "Use https, an ssh tunnel to loopback, or pass --allow-insecure-http for an isolated lab link" % u.hostname)
         self.url, self.token, self.timeout = url.rstrip("/"), token, timeout
         self.ctx = ssl.create_default_context(cafile=ca) if url.startswith("https") else None
 
@@ -191,6 +208,7 @@ def main(argv=None):
     ap.add_argument("--server", required=True)
     ap.add_argument("--token-file", required=True, help="file holding the host token (mode 0600)")
     ap.add_argument("--ca", help="CA bundle for https")
+    ap.add_argument("--allow-insecure-http", action="store_true", help="permit http:// to a non-loopback address (isolated lab links only)")
     ap.add_argument("--shirudo", default=TARGET_BINARY)
     ap.add_argument("--interval", type=int, default=10)
     a = ap.parse_args(argv)
@@ -198,7 +216,7 @@ def main(argv=None):
     if st.st_mode & 0o077:
         sys.exit("refusing to start: %s must not be group/world accessible" % a.token_file)
     token = open(a.token_file).read().strip()
-    HostAgent(Client(a.server, token, a.ca), Shirudo(a.shirudo), interval=a.interval).run()
+    HostAgent(Client(a.server, token, a.ca, allow_insecure=a.allow_insecure_http), Shirudo(a.shirudo), interval=a.interval).run()
 
 
 if __name__ == "__main__":

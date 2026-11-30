@@ -16,9 +16,14 @@ class Notifier:
         self.db, self.webhooks, self.secret = db, webhooks or [], (secret or "").encode()
         self.subs, self.lock = [], threading.Lock()
 
+    MAX_SUBSCRIBERS = 100
+
     def subscribe(self):
+        """Returns a queue, or None when the cap is reached (each stream holds a server thread)."""
         q = queue.Queue(maxsize=200)
         with self.lock:
+            if len(self.subs) >= self.MAX_SUBSCRIBERS:
+                return None
             self.subs.append(q)
         return q
 

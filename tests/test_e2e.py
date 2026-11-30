@@ -112,6 +112,39 @@ class E2E(unittest.TestCase):
         self.assertEqual(self.sh.calls, [])            # never reached shirudo
         self.assertEqual(self.dep_state(), "failed")
 
+    def test_server_refuses_load_when_blob_and_digest_column_are_both_rewritten(self):
+        # An attacker with DB write swaps the blob AND the shield row's digest. Only the approval
+        # record (written at decision time) still holds the digest a human approved.
+        sid = self.approved_shield()
+        self.deploy(sid)
+        self.s.db.x("UPDATE shields SET upatch=?, artifact_sha256=? WHERE id=?", (b"evil", hashlib.sha256(b"evil").hexdigest(), sid))
+        self.agent.step()
+        self.assertEqual(self.sh.calls, [])
+        self.assertEqual(self.dep_state(), "failed")
+        self.assertIn("approved digest", self.s.db.one("SELECT reason FROM deployments")["reason"])
+        self.assertTrue(self.s.db.one("SELECT 1 FROM alerts WHERE severity='critical' AND title LIKE 'Refused to load%'"))
+        self.assertTrue(self.s.db.one("SELECT 1 FROM audit WHERE action='deployment.refused'"))
+        self.assertEqual(self.s.P.shield(sid)["state"], "rolled_back")      # nothing live, nothing pending
+
+    def test_artifact_endpoint_also_checks_the_approved_digest(self):
+        from aegis.engine import PolicyError
+        sid = self.approved_shield()
+        self.deploy(sid)
+        host = self.s.app.auth.host_for(self.host_token)
+        job = self.s.db.one("SELECT id FROM jobs WHERE kind='load'")["id"]
+        self.assertEqual(self.s.P.job_artifact(host, job, "upatch"), UP)
+        self.s.db.x("UPDATE shields SET upatch=? WHERE id=?", (b"evil", sid))
+        with self.assertRaises(PolicyError):
+            self.s.P.job_artifact(host, job, "upatch")
+
+    def test_agent_digest_check_is_independent_of_the_server(self):
+        class Lying:
+            def artifact(self, job_id, which):
+                return b"not what was approved"
+        a = HostAgent(Lying(), self.sh, self.met)
+        with self.assertRaises(ShirudoError):
+            a._fetch({"id": 1}, "upatch", hashlib.sha256(UP).hexdigest())
+
     def test_local_watchdog_rolls_back_on_cpu_spike(self):
         sid = self.approved_shield()
         self.deploy(sid)

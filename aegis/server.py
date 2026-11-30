@@ -228,7 +228,8 @@ def make_handler(app):
     @route("GET", "/api/audit/verify", "read")
     def audit_verify(req, m, body):
         ok, bad, n = audit.verify(db)
-        return {"ok": ok, "first_bad_seq": bad, "rows": n}
+        seq, h = audit.head(db)
+        return {"ok": ok, "first_bad_seq": bad, "rows": n, "head_seq": seq, "head_hash": h}
 
     @route("GET", "/api/users", "user.manage")
     def users(req, m, body):
@@ -348,6 +349,8 @@ def make_handler(app):
             except AuthError as e:
                 return self._send(401, {"error": str(e)})
             q = app.notifier.subscribe()
+            if q is None:
+                return self._send(503, {"error": "too many live connections"})
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")

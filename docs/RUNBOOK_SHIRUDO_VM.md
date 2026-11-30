@@ -165,10 +165,13 @@ ssh_vm $STATE_T 'curl -s -m 5 http://10.0.2.2:8443/healthz; echo; python3 --vers
 * `{"ok": true}` means the guest reaches your host's loopback via QEMU's `10.0.2.2` alias.
   If it does not, use a reverse tunnel instead and replace `10.0.2.2` with `127.0.0.1` below:
   `ssh -R 8443:127.0.0.1:8443 -i <key> -p <port> root@127.0.0.1` (keep that session open).
+* The agent refuses cleartext `http://` to a non-loopback address unless you pass `--allow-insecure-http`. That flag is
+  acceptable here only because `10.0.2.2` is QEMU's private link to your own host. With the reverse tunnel below the
+  address is loopback and the flag is not needed. Never use it across a real network; use https.
 * If `/run/shirudo/runtime/usr/bin/shirudo` is missing, pass `--shirudo $(command -v shirudo-runtime)` instead.
 
 ```sh
-ssh_vm $STATE_T 'ulimit -l unlimited; cd /opt/aegis && setsid nohup python3 -m aegis.agent --server http://10.0.2.2:8443 \
+ssh_vm $STATE_T 'ulimit -l unlimited; cd /opt/aegis && setsid nohup python3 -m aegis.agent --server http://10.0.2.2:8443 --allow-insecure-http \
   --token-file /etc/aegis/token --interval 10 </dev/null >/var/log/aegis-agent.log 2>&1 &'
 sleep 25; aegis GET /api/overview "$A" | jq '.hosts[] | {name, online, shirudo, protected}'
 ```
