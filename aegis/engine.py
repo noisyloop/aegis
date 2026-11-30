@@ -295,11 +295,37 @@ class Platform:
             for j in jobs:
                 dep = self.db.one("SELECT * FROM deployments WHERE id=?", (j["deployment_id"],))
                 s = self.shield(dep["shield_id"])
+                if j["kind"] == "load":
+                    bad = self._approval_mismatch(s)
+                    if bad:
+                        self._refuse_load(j, dep, host, bad)
+                        continue
                 self.db.x("UPDATE jobs SET state='sent', updated=? WHERE id=?", (t, j["id"]))
                 out.append({"id": j["id"], "kind": j["kind"], "name": s["name"], "sha256": s["artifact_sha256"],
                             "unload_sha256": sha256(s["unload"]), "watch": vars(self.policy)})
         self._publish("host", {"id": host["id"], "name": host["name"]})
         return out
+
+    def _approval_mismatch(self, s):
+        """Independent check that the bytes about to be loaded are the bytes a human approved.
+
+        The shield row's own digest is not enough: whoever can rewrite the blob can rewrite that
+        column too. The approval record was written at decision time, so compare against it.
+        """
+        ap = self.db.one("SELECT artifact_sha256 FROM approvals WHERE shield_id=? AND decision='approve' ORDER BY id DESC LIMIT 1", (s["id"],))
+        if not ap:
+            return "no approval on record"
+        if not s["upatch"] or sha256(s["upatch"]) != ap["artifact_sha256"] or s["artifact_sha256"] != ap["artifact_sha256"]:
+            return "stored artifact does not match the approved digest"
+        return None
+
+    def _refuse_load(self, job, dep, host, why):
+        t = self.now()
+        self.db.x("UPDATE jobs SET state='failed', result=?, updated=? WHERE id=?", (dumps({"refused": why}), t, job["id"]))
+        self.db.x("UPDATE deployments SET state='failed', reason=?, updated=? WHERE id=?", ("refused by server: " + why, t, dep["id"]))
+        audit.append(self.db, "system:integrity", "deployment.refused", str(dep["id"]), {"reason": why})
+        self._alert("critical", "Refused to load shield on %s: %s" % (host["name"], why), "deployment #%d" % dep["id"], host["id"])
+        self._settle_shield(dep["shield_id"])
 
     def _agent_event(self, host, ev):
         if ev.get("type") != "local_rollback":
@@ -324,6 +350,8 @@ class Platform:
             raise PolicyError("no such open job")
         s = self.shield(self.db.one("SELECT shield_id FROM deployments WHERE id=?", (j["deployment_id"],))["shield_id"])
         if which == "upatch" and j["kind"] == "load":
+            if self._approval_mismatch(s):
+                raise PolicyError("artifact does not match the approved digest")
             return s["upatch"]
         if which == "unload":
             return s["unload"]

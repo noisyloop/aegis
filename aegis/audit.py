@@ -37,3 +37,10 @@ def verify(db):
             return False, r["seq"], n
         prev, expect = r["hash"], expect + 1
     return True, None, n
+
+
+def head(db):
+    """(seq, hash) of the newest entry. Record it outside this database: a chain alone cannot reveal
+    a rewrite of the whole table, but a previously recorded head can."""
+    last = db.one("SELECT seq, hash FROM audit ORDER BY seq DESC LIMIT 1")
+    return (last["seq"], last["hash"]) if last else (0, GENESIS)
