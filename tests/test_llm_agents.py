@@ -115,6 +115,18 @@ class AuthorAndTriage(unittest.TestCase):
         self.assertEqual(e.seen, [])                        # no model call needed
         self.assertEqual(self.s.P.shield(sid)["name"], "cve-2026-31431-af-alg-block")
 
+    def test_ambiguous_catalog_needs_an_explicit_human_choice(self):
+        with open(os.path.join(self.tmp.name, "b.bee"), "w") as f:
+            f.write(BEE.replace("cve-2026-31431-af-alg-block", "cve-2026-31431-other"))
+        a = AuthorAgent(self.s.P, Catalog(self.tmp.name), None)
+        fid = self.finding("CVE-2026-31431")
+        with self.assertRaisesRegex(PolicyError, "2 catalog entries"):
+            a.propose("alice", fid)
+        with self.assertRaisesRegex(PolicyError, "no catalog entry"):
+            a.propose("alice", fid, "nope")
+        sid, how = a.propose("alice", fid, "cve-2026-31431-other")
+        self.assertEqual((how, self.s.P.shield(sid)["name"]), ("catalog", "cve-2026-31431-other"))
+
     def test_llm_draft_goes_through_as_draft_only(self):
         reply = json.dumps({"name": "block-thing", "source_c": GOOD_C, "rationale": "r"})
         e = LLMEndpoint(reply)
@@ -160,8 +172,15 @@ class CatalogTests(unittest.TestCase):
             with open(os.path.join(d, "broken.bee"), "w") as f:
                 f.write("not toml [[[")
             c = Catalog(d)
-            self.assertEqual(c.match("cve-2026-31431")["package"], "cve-2026-31431-af-alg-block")
-            self.assertIsNone(c.match("CVE-1999-0001"))
+            self.assertEqual([e["package"] for e in c.candidates("cve-2026-31431")], ["cve-2026-31431-af-alg-block"])
+            self.assertEqual(c.candidates("CVE-1999-0001"), [])
+
+    def test_keeps_every_upatch_that_fixes_the_same_cve(self):
+        with tempfile.TemporaryDirectory() as d:
+            for n in ("a", "b"):
+                with open(os.path.join(d, n + ".bee"), "w") as f:
+                    f.write(BEE.replace("cve-2026-31431-af-alg-block", "pkg-" + n))
+            self.assertEqual([e["package"] for e in Catalog(d).candidates("CVE-2026-31431")], ["pkg-a", "pkg-b"])
 
 
 if __name__ == "__main__":

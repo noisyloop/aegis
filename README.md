@@ -23,12 +23,15 @@ detection/drafting. Python 3.11+, standard library only.
 | Host agent: CPU/mem/net/load from `/proc`, `shirudo status --json` | `/proc` path real; Shirudo path untested on a real target |
 | Detection: Shirudo verdicts, stale hosts, saturation; LLM triage (advisory) | tested |
 | LLM: OpenAI-compatible (Ollama, vLLM, llama.cpp…) and Anthropic protocols | tested against local protocol servers; no hosted model was called |
-| Catalog match of CVE → Shirudo Beefile | tested with fixture Beefile |
+| Catalog match of CVE → Shirudo Beefile; several upatches for one CVE require an explicit human choice | tested with fixtures; indexing of Shirudo's real `kernel-cve` Beefiles checked by hand |
 | Dashboard, live alerts (SSE), signed webhooks | UI checked in headless Chromium; webhooks unit-level only |
 
 **Not implemented:** vulnerability scanning (use Shirudo's ClickHouse backend, roadmap #4), TPM quote verification,
 `kernel-obs` event ingestion, canary rollout, SSO/MFA, a bundled sandbox. Docker files are provided but were not built
 here (no Docker daemon). See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+**To prove the Shirudo-facing parts on a real target**, follow [docs/RUNBOOK_SHIRUDO_VM.md](docs/RUNBOOK_SHIRUDO_VM.md)
+(needs a KVM host; written but not yet run).
 
 ## Quick start (control plane only, no Shirudo needed)
 
