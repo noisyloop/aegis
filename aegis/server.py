@@ -149,7 +149,7 @@ def make_handler(app):
 
     @route("POST", r"/api/findings/(\d+)/propose", "shield.write")
     def propose(req, m, body):
-        sid, how = app.author.propose(req.user["username"], int(m[1]))
+        sid, how = app.author.propose(req.user["username"], int(m[1]), body.get("package"))
         return {"shield_id": sid, "origin": how}
 
     @route("GET", "/api/shields", "read")

@@ -21,7 +21,7 @@ class Catalog:
     """Index of Shirudo Beefiles (`*.bee`) by the CVEs they declare in `fixes`."""
 
     def __init__(self, directory):
-        self.entries = {}
+        self.entries = {}    # CVE -> list of candidate entries (several upatches may fix one CVE)
         for fn in sorted(os.listdir(directory)) if directory and os.path.isdir(directory) else []:
             if not fn.endswith(".bee"):
                 continue
@@ -33,11 +33,12 @@ class Catalog:
             pkg = bee.get("package", {})
             for up in bee.get("upatches", []):
                 for cve in up.get("tree", {}).get("fixes", []):
-                    self.entries[cve.upper()] = {"beefile": fn, "package": pkg.get("name"), "description": pkg.get("description"),
-                                                 "selector": up.get("tree", {}).get("selector")}
+                    self.entries.setdefault(cve.upper(), []).append(
+                        {"beefile": fn, "package": pkg.get("name"), "description": pkg.get("description"),
+                         "selector": up.get("tree", {}).get("selector")})
 
-    def match(self, cve):
-        return self.entries.get((cve or "").upper())
+    def candidates(self, cve):
+        return self.entries.get((cve or "").upper(), [])
 
 
 class DetectionAgent:
@@ -104,11 +105,23 @@ class AuthorAgent:
     def __init__(self, platform, catalog=None, llm=None):
         self.p, self.catalog, self.llm = platform, catalog, llm
 
-    def propose(self, actor, finding_id):
+    def propose(self, actor, finding_id, package=None):
         f = self.p.db.one("SELECT * FROM findings WHERE id=?", (finding_id,))
         if not f:
             raise PolicyError("no such finding")
-        hit = self.catalog.match(f["cve"]) if self.catalog and f["cve"] else None
+        cands = self.catalog.candidates(f["cve"]) if self.catalog and f["cve"] else []
+        hit = None
+        if cands:
+            names = [c["package"] for c in cands]
+            if package:
+                hit = next((c for c in cands if c["package"] == package), None)
+                if not hit:
+                    raise PolicyError("no catalog entry %r for %s; candidates: %s" % (package, f["cve"], ", ".join(names)))
+            elif len(cands) == 1:
+                hit = cands[0]
+            else:
+                # Different upatches for one CVE trade breadth against precision; a human picks.
+                raise PolicyError("%d catalog entries fix %s; choose one with 'package': %s" % (len(cands), f["cve"], ", ".join(names)))
         if hit:
             name = (hit["package"] or "catalog-" + f["cve"].lower()).lower()
             sid = self.p.create_shield(actor, name, finding_id, "catalog",

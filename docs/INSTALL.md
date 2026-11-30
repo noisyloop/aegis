@@ -40,4 +40,4 @@ Shirudo needs its own kernel.
 
 ## 5. Tests
 
-`python3 -m unittest discover -s tests -t .` (42 tests, ~20 s; the clang test skips without clang).
+`python3 -m unittest discover -s tests -t .` (52 tests, ~30 s; the clang test skips without clang).
