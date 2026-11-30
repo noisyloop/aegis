@@ -46,6 +46,23 @@ Register a host in the dashboard (Admin), then on the target as root:
 `python3 -m aegis.agent --server https://aegis.example --token-file /etc/aegis/token`.
 Full steps in [docs/INSTALL.md](docs/INSTALL.md); design in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Glasswally bridge (advisory findings only)
+
+`scripts/glasswally_bridge.py` tails [Glasswally](https://github.com/noisyloop/Glasswally)'s `analyst_queue.jsonl` and
+posts each record as a finding of `kind` `abuse` (dashboard: "Threats and findings"). It logs in as a dedicated user with
+role `analyst` (it refuses any other role), calls only `/api/login` and `/api/findings`, and cannot trigger shields,
+deployments or suspensions. Findings are account-level API-abuse signals, not host events.
+
+```sh
+AEGIS_NEW_PASSWORD='a-long-passphrase' python3 -m aegis create-user glasswally-bridge --role analyst
+AEGIS_BRIDGE_PASSWORD='a-long-passphrase' python3 scripts/glasswally_bridge.py --follow \
+  --queue /path/to/glasswally_output/analyst_queue.jsonl --server https://aegis.example --user glasswally-bridge \
+  --state /var/lib/aegis-bridge/state.json
+```
+
+Tested against real demo records (`tests/fixtures/`). Caveats and the eBPF/Shirudo question:
+[docs/GLASSWALLY_ON_SHIRUDO.md](docs/GLASSWALLY_ON_SHIRUDO.md).
+
 ## Licences
 
 Aegis is MIT ([LICENSE](LICENSE)). It executes the Shirudo binary as a separate program and contains no Shirudo
