@@ -109,6 +109,8 @@ class AuthorAgent:
         f = self.p.db.one("SELECT * FROM findings WHERE id=?", (finding_id,))
         if not f:
             raise PolicyError("no such finding")
+        if f["kind"] == "abuse":
+            raise PolicyError("abuse findings are account-level API abuse; a host BPF shield cannot remediate them")
         cands = self.catalog.candidates(f["cve"]) if self.catalog and f["cve"] else []
         hit = None
         if cands:

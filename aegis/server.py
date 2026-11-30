@@ -134,9 +134,18 @@ def make_handler(app):
         cve = body.get("cve")
         if cve and not re.fullmatch(r"CVE-\d{4}-\d{4,}", cve, re.I):
             raise PolicyError("bad CVE id")
-        fid = app.detect.add_finding("user:" + req.user["username"], "vulnerability", sev, str(body.get("title", ""))[:200] or "Untitled",
-                                     str(body.get("detail", ""))[:4000], body.get("host_id"), cve and cve.upper())
-        return {"id": fid}
+        kind = body.get("kind", "vulnerability")
+        if kind not in ("vulnerability", "abuse"):
+            raise PolicyError("bad kind")
+        dedupe = body.get("dedupe_key")
+        if dedupe is not None:
+            if not isinstance(dedupe, str) or not re.fullmatch(r"[A-Za-z0-9:._-]{1,128}", dedupe):
+                raise PolicyError("bad dedupe_key")
+            # Namespaced per user so a caller can never collide with (and so suppress) the detection agent's own keys.
+            dedupe = "ext:%s:%s" % (req.user["username"], dedupe)
+        fid = app.detect.add_finding("user:" + req.user["username"], kind, sev, str(body.get("title", ""))[:200] or "Untitled",
+                                     str(body.get("detail", ""))[:4000], body.get("host_id"), cve and cve.upper(), dedupe)
+        return {"id": fid, "duplicate": fid is None}
 
     @route("POST", r"/api/findings/(\d+)/status", "finding.write")
     def finding_status(req, m, body):
